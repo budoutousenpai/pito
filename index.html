@@ -147,6 +147,15 @@ button:focus-visible{outline:2px solid #37765a;outline-offset:2px}
 .phone-slider span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:reduce){.phone-row .phone-slider{transition:none}}
 .phone-help{font-size:14px;line-height:1.5}
+.overlay:has(.phone-editor:not([hidden])){align-items:flex-start}
+.phone-editor:not([hidden]){display:grid;gap:8px}
+.phone-editor [role=status]{margin:0}
+.phone-editor [role=status]:empty{display:none}
+.phone-editor label{font-weight:650}
+.phone-editor input{width:100%;min-height:44px;padding:8px 12px;border:1px solid #ad937e;border-radius:12px;font:inherit;font-size:16px}
+.phone-editor-actions{display:flex;gap:8px}
+.phone-editor-actions button{min-height:44px;padding:8px 16px;border-radius:999px;background:var(--top-brown)}
+.phone-contacts[hidden]{display:none}
 .overlay.game-view .paint-palette{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 .overlay.game-view .paint-palette button{color:#172f26;font-weight:750}
 .overlay.game-view .paint-palette button[aria-pressed="true"]{color:#172f26;box-shadow:inset 0 0 0 3px #172f26}
@@ -196,7 +205,7 @@ button:focus-visible{outline:2px solid #37765a;outline-offset:2px}
   <div class="card"><button class="card-main" data-mode="phone" type="button"><span class="icon" aria-hidden="true">☎</span><span class="card-copy"><span class="card-title">一発電話</span><span class="card-desc">電話番号を10件登録</span></span></button><button class="info" data-help="phone" type="button" aria-label="説明">?</button></div>
  </section>
  <p class="note"><strong>これは玩具です。</strong>診断・治療・診察を行うものではありません。</p>
- <footer class="footer"><small class="app-version">ver. 1.102</small><small class="presented-by">ブドウ糖先輩 Presents<br>Budoutou Senpai</small><small class="creation-credit">このアプリはチャットGPTを利用し作られています。</small></footer>
+ <footer class="footer"><small class="app-version">ver. 1.104</small><small class="presented-by">ブドウ糖先輩 Presents<br>Budoutou Senpai</small><small class="creation-credit">このアプリはチャットGPTを利用し作られています。</small></footer>
 </main>
 <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><button class="screen-back" id="closeBtn" type="button">戻る</button><section class="sheet"><div id="sheetContent"></div></section></div>
 <script>
@@ -747,11 +756,32 @@ function playFeaturedYouTube(){
 }
 function openOneTapPhone(){
  const findControl=show(`<h2 id="sheetTitle">一発電話</h2>
+ <form class="phone-editor" id="phoneEditor" hidden>
+  <div class="phone-editor-actions"><button type="submit">保存</button><button id="phoneCancel" type="button">キャンセル</button></div>
+  <p role="status" id="phoneEditStatus"></p>
+  <label for="phoneName">名前</label><input id="phoneName" type="text" enterkeyhint="next">
+  <label for="phoneNumber">電話番号（空欄で消去）</label><input id="phoneNumber" type="tel" enterkeyhint="done">
+ </form>
+ <div id="phoneInstructions">
  <p class="phone-help">右端まで滑らせて離すと電話アプリが開きます。登録・編集はスイッチをタップします。</p>
  <p class="phone-help">登録内容はこのブラウザーに保存されます。</p>
- <div class="phone-contacts" id="phoneContacts"></div><p role="status" id="phoneStatus"></p>`);
+ </div><div class="phone-contacts" id="phoneContacts"></div><p role="status" id="phoneStatus"></p>`);
  const key='emirelaxPhoneContacts';
  const list=findControl('phoneContacts'),status=findControl('phoneStatus');
+ const editStatus=findControl('phoneEditStatus');
+ const editor=findControl('phoneEditor'),instructions=findControl('phoneInstructions');
+ const nameInput=findControl('phoneName'),numberInput=findControl('phoneNumber');
+ let editContact=null;
+ findControl('phoneCancel').onclick=()=>editContact?.finish();
+ editor.onsubmit=event=>{
+  event.preventDefault();
+  editContact?.save();
+ };
+ nameInput.onkeydown=event=>{
+  if(event.key!=='Enter'||event.isComposing||event.keyCode===229)return;
+  event.preventDefault();
+  numberInput.focus();
+ };
  const validNumber=/^\+?\d{1,20}$/;
  let saved=[];
  try{
@@ -785,22 +815,33 @@ function openOneTapPhone(){
    slider.setAttribute('aria-label',name.textContent+' '+number.textContent+'。押すと登録・編集、右矢印で電話');
   }
   function edit(){
-   const newName=prompt('名前を入力',contact.name);
-   if(newName===null)return;
-   const newNumber=prompt('電話番号を入力（空欄で消去）',contact.number);
-   if(newNumber===null)return;
-   const clean=newNumber.trim().normalize('NFKC').replace(/[\s()-]/g,'');
+   editContact={save,finish};
+   nameInput.value=contact.name;
+   numberInput.value=contact.number;
+   status.textContent=editStatus.textContent='';
+   instructions.hidden=list.hidden=true;
+   editor.hidden=false;
+   nameInput.focus();
+  }
+  function finish(){
+   editContact=null;
+   editor.hidden=true;
+   instructions.hidden=list.hidden=false;
+   slider.focus();
+  }
+  function save(){
+   const clean=numberInput.value.trim().normalize('NFKC').replace(/[\s()-]/g,'');
    if(clean&&!validNumber.test(clean)){
-    status.textContent='電話番号を確認してください。';
+    editStatus.textContent='電話番号を確認してください。';
     return;
    }
-   const entry={name:newName.trim().slice(0,40),number:clean};
+   const entry={name:nameInput.value.trim().slice(0,40),number:clean};
    try{localStorage.setItem(key,JSON.stringify(contacts.map((value,k)=>k===i?entry:value)))}
-   catch{status.textContent='保存できませんでした。';return}
+   catch{editStatus.textContent='保存できませんでした。';return}
    Object.assign(contact,entry);
    status.textContent='保存しました。';
    updateLabel();
-   slider.focus();
+   finish();
   }
   function dial(){
    if(contact.number)window.location.assign('tel:'+contact.number);
@@ -943,6 +984,8 @@ function openOilPainting(){
  <div class="oil-palette" id="oilPalette" role="group" aria-label="色"></div>
  <div class="oil-tools" id="oilTools" role="group" aria-label="描く道具"></div>
  <div class="oil-actions">
+ <button id="oilImport" type="button">画像を取り込む</button>
+ <input id="oilFile" type="file" accept="image/*" hidden>
  <button id="oilBlank" type="button">白一色</button>
  <button id="oilCircle" type="button" aria-pressed="false">円</button>
  <button id="oilSample" type="button">見本</button>
@@ -970,6 +1013,9 @@ function openOilPainting(){
  art.width=canvas.width;
  art.height=canvas.height;
  let strokes=[],beforeReset=null,sampleStrokes=null,lastTheme=-1,circleMode=false;
+ let photo=null,view={x:0,y:0,zoom:1},importRequest=0;
+ const touches=new Map();
+ let pinch=null;
  let wave=false,rotate=false,started=0,frame=0;
  const circleButton=findControl('oilCircle');
  const waveButton=findControl('oilWave'),rotateButton=findControl('oilRotate');
@@ -1002,12 +1048,13 @@ function openOilPainting(){
   if(gesture?.circle&&gesture.radius>0){
    display.filter='none';
    display.strokeStyle=gesture.stroke.color;
-   display.lineWidth=tools[gesture.stroke.tool][1]*1.5;
+   display.lineWidth=tools[gesture.stroke.tool][1]*1.5*view.zoom;
    if(gesture.stroke.color==='#ffffff'){display.shadowColor='#57675f';display.shadowBlur=3}
    const points=circlePoints(gesture.center,gesture.radius);
    display.beginPath();
    points.forEach(({x,y},i)=>{
-    display[i?'lineTo':'moveTo'](x+waveOffset(y,now),y);
+    const screenY=y*view.zoom+view.y;
+    display[i?'lineTo':'moveTo'](x*view.zoom+view.x+waveOffset(screenY,now),screenY);
    });
    display.stroke();
   }
@@ -1023,12 +1070,15 @@ function openOilPainting(){
  corner.resume=refresh;
  corner.stopKeepingWork=()=>{
   gesture=null;
+  touches.clear();
+  pinch=null;
   wave=rotate=false;
   waveButton.setAttribute('aria-pressed','false');
   rotateButton.setAttribute('aria-pressed','false');
   refresh();
  };
  corner.cleanup=()=>{
+  importRequest++;
   cancelAnimationFrame(frame);
   delete corner.resume;
   delete corner.stopKeepingWork;
@@ -1058,11 +1108,27 @@ function openOilPainting(){
   const zoom=Math.min(width/canvas.width,height/canvas.height);
   return {x:(event.clientX-bounds.left-width/2)/zoom,y:(event.clientY-bounds.top-height/2)/zoom};
  }
- function point(event){
+ function paperPoint(event){
   const now=performance.now(),{angle,scale}=geometry(now);
   const {x,y}=canvasPosition(event);
   const localY=(y*Math.cos(angle)-x*Math.sin(angle))/scale+canvas.height/2;
   return {x:(x*Math.cos(angle)+y*Math.sin(angle))/scale+canvas.width/2-waveOffset(localY,now),y:localY};
+ }
+ function point(event){
+  const p=paperPoint(event);
+  return {x:(p.x-view.x)/view.zoom,y:(p.y-view.y)/view.zoom};
+ }
+ function paintSegment(stroke,from,to){
+  ctx.save();
+  ctx.translate(view.x,view.y);
+  ctx.scale(view.zoom,view.zoom);
+  segment(stroke,from,to);
+  ctx.restore();
+ }
+ function pinchPosition(){
+  const [first,second]=touches.values();
+  const a=paperPoint(first),b=paperPoint(second);
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
  }
  function segment(stroke,a,b){
   const width=tools[stroke.tool][1]*1.5;
@@ -1104,7 +1170,21 @@ function openOilPainting(){
   refresh();
  };
  canvas.onpointerdown=event=>{
-  if(event.button!==0||gesture)return;
+  if(event.button!==0)return;
+  if(photo&&event.pointerType==='touch'){
+   touches.set(event.pointerId,event);
+   canvas.setPointerCapture(event.pointerId);
+   if(touches.size>=2){
+    if(touches.size===2){
+     if(gesture&&!gesture.circle)strokes.pop();
+     gesture=null;
+     pinch={...pinchPosition(),view:{...view}};
+     repaint();
+    }
+    return;
+   }
+  }
+  if(gesture||pinch)return;
   if(sampleStrokes){sampleStrokes=null;repaint()}
   const position=canvasPosition(event);
   if(Math.abs(position.x)>canvas.width/2||Math.abs(position.y)>canvas.height/2)return;
@@ -1119,10 +1199,21 @@ function openOilPainting(){
   strokes.push(stroke);
   undo.disabled=false;
   canvas.setPointerCapture(event.pointerId);
-  segment(stroke,first,first);
+  paintSegment(stroke,first,first);
   refresh();
  };
  canvas.onpointermove=event=>{
+  if(touches.has(event.pointerId))touches.set(event.pointerId,event);
+  if(pinch){
+   if(touches.size>=2){
+    const current=pinchPosition();
+    const zoom=Math.max(.25,Math.min(10,pinch.view.zoom*current.distance/pinch.distance));
+    const ratio=zoom/pinch.view.zoom;
+    view={zoom,x:current.x-(pinch.x-pinch.view.x)*ratio,y:current.y-(pinch.y-pinch.view.y)*ratio};
+    repaint();
+   }
+   return;
+  }
   if(gesture?.id!==event.pointerId)return;
   if(gesture.circle){
    gesture.radius=radiusFromEvent(event);
@@ -1130,16 +1221,23 @@ function openOilPainting(){
    return;
   }
   const stroke=gesture.stroke,next=point(event);
-  segment(stroke,stroke.points.at(-1),next);
+  paintSegment(stroke,stroke.points.at(-1),next);
   stroke.points.push(next);
   refresh();
  };
  function radiusFromEvent(event){
   const start=canvasPosition({clientX:gesture.startX,clientY:gesture.startY});
   const end=canvasPosition(event);
-  return Math.hypot(end.x-start.x,end.y-start.y)/geometry(performance.now()).scale;
+  return Math.hypot(end.x-start.x,end.y-start.y)/(geometry(performance.now()).scale*view.zoom);
+ }
+ function releaseTouch(event){
+  if(!touches.delete(event.pointerId)||!pinch)return false;
+  if(touches.size>=2)pinch={...pinchPosition(),view:{...view}};
+  else if(!touches.size)pinch=null;
+  return true;
  }
  canvas.onpointerup=event=>{
+  if(releaseTouch(event))return;
   if(gesture?.id!==event.pointerId)return;
   if(gesture.circle){
    const radius=radiusFromEvent(event);
@@ -1152,16 +1250,24 @@ function openOilPainting(){
   }else gesture=null;
  };
  canvas.onpointercancel=canvas.onlostpointercapture=event=>{
+  if(releaseTouch(event))return;
   if(gesture?.id===event.pointerId){gesture=null;refresh()}
  };
  function repaint(){
   ctx.fillStyle='#fff';
   ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.save();
+  if(!sampleStrokes){
+   ctx.translate(view.x,view.y);
+   ctx.scale(view.zoom,view.zoom);
+   if(photo)ctx.drawImage(photo.image,photo.x,photo.y,photo.width,photo.height);
+  }
   for(const stroke of sampleStrokes||strokes){
    const [first]=stroke.points;
    segment(stroke,first,first);
    for(let i=1;i<stroke.points.length;i++)segment(stroke,stroke.points[i-1],stroke.points[i]);
   }
+  ctx.restore();
   undo.disabled=!strokes.length&&!beforeReset&&!sampleStrokes;
   refresh();
  }
@@ -1169,14 +1275,20 @@ function openOilPainting(){
   gesture=null;
   if(sampleStrokes)sampleStrokes=null;
   else if(strokes.length)strokes.pop();
-  else if(beforeReset){strokes=beforeReset;beforeReset=null}
+  else if(beforeReset){({strokes,photo,view}=beforeReset);beforeReset=null}
   repaint();
  };
  findControl('oilBlank').onclick=()=>{
   gesture=null;
   sampleStrokes=null;
-  if(strokes.length)beforeReset=strokes;
+  importRequest++;
+  if(strokes.length||photo)beforeReset={strokes,photo,view};
   strokes=[];
+  photo=null;
+  view={x:0,y:0,zoom:1};
+  touches.clear();
+  pinch=null;
+  status.textContent='';
   wave=rotate=false;
   waveButton.setAttribute('aria-pressed','false');
   rotateButton.setAttribute('aria-pressed','false');
@@ -1190,6 +1302,33 @@ function openOilPainting(){
   const count=5+Math.floor(Math.random()*96);
   sampleStrokes=generateOilSample(theme,count,colors,canvas.width,canvas.height);
   repaint();
+ };
+ const fileInput=findControl('oilFile');
+ findControl('oilImport').onclick=()=>fileInput.click();
+ fileInput.onchange=async()=>{
+  const file=fileInput.files[0];
+  fileInput.value='';
+  if(!file)return;
+  const request=++importRequest;
+  const url=URL.createObjectURL(file);
+  try{
+   const image=new Image();
+   image.src=url;
+   await image.decode();
+   if(request!==importRequest)return;
+   const fit=Math.min(canvas.width/image.naturalWidth,canvas.height/image.naturalHeight);
+   const width=image.naturalWidth*fit,height=image.naturalHeight*fit;
+   photo={image,width,height,x:(canvas.width-width)/2,y:(canvas.height-height)/2};
+   view={x:0,y:0,zoom:1};
+   gesture=null;
+   touches.clear();
+   pinch=null;
+   sampleStrokes=null;
+   status.textContent='1本指で描く・2本指で拡大、縮小、移動';
+   repaint();
+  }catch{
+   if(request===importRequest)status.textContent='画像を開けませんでした。別の画像を選んでください。';
+  }finally{URL.revokeObjectURL(url)}
  };
  waveButton.onclick=()=>{wave=!wave;waveButton.setAttribute('aria-pressed',String(wave));refresh()};
  rotateButton.onclick=()=>{rotate=!rotate;started=performance.now();rotateButton.setAttribute('aria-pressed',String(rotate));refresh()};
